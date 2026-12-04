@@ -1,5 +1,6 @@
 # Firmware dumps, patches, and intermediate artifacts
 *.bin
+!binaries/*.bin
 *.lzma
 *.img
 *.pac

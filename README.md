@@ -2,13 +2,23 @@
 
 Custom firmware teardown, animated boot/shutdown progress-bar logo, Main Menu debloating, and non-destructive NV password recovery notes for the **KGTEL K2165** keypad feature phone (Spreadtrum/Unisoc **SC6531E**, 4 MB SPI NOR).
 
-> **Note:** This repository contains **only** original scripts, C tooling, udev rules, documentation, and custom artwork previews. No proprietary firmware dumps, stock vendor assets, NV/IMEI backups, or personal data are included.
+> **Note:** `binaries/stock_fw_no_nv.bin` intentionally strips `0x3a0000`–`0x3fffff` (NV/IMEI/RF calibration and user data) so no device-specific identifiers or personal data are included.
 
 ## Preview
 
 | Animated Boot / Shutdown | Frame Strip |
 | :---: | :---: |
 | ![NO EXCUSES Boot Animation](assets/no_excuses_anim_preview.gif) | ![NO EXCUSES Frame Strip](assets/no_excuses_frames.png) |
+
+---
+
+## Prebuilt Binaries (`binaries/`)
+
+| File | Flash Offset | Size | SHA-256 | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `binaries/stock_fw_no_nv.bin` | `0x000000`–`0x39ffff` | `3,801,088` (`0x3a0000`) | `501efacdecc4e0cfd33815e5140da9d72845e9dfdca37ba52fe5ce68bf1a15aa` | Original stock firmware (`W218_K2165_KGTEL_EnFrArRuPePoSwAm_V02_0_20241211`); **NV/IMEI (`0x3a0000`–`0x3fffff`) stripped** |
+| `binaries/rsso_patch_v5.bin` | `fw+0x302000` | `593,920` (`0x91000`) | `6002ba151a419ec279829f003bbdedb7efa51dd1bb9223bdd13632ba8a444c0d` | Patched `rSso` slice with custom `"NO EXCUSES"` static splash + boot/shutdown progress-bar GIFs |
+| `binaries/user_debloat_patch.bin` | `fw+0x85000` | `2,613,248` (`0x27e000`) | `39c2d2299f3589e4c786c032f70d09dda7ff678b50756add299def126b072df8` | Debloated `user` slice (Main Menu `28 → 23`, both `GUIMENU_GROUP_T` counts updated, v5 `rSso` boundary preserved) |
 
 ---
 
