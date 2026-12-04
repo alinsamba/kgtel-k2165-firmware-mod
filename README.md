@@ -1,0 +1,155 @@
+# KGTEL K2165 (SC6531E) Firmware Mod Toolkit
+
+Custom firmware teardown, animated boot/shutdown progress-bar logo, Main Menu debloating, and non-destructive NV password recovery notes for the **KGTEL K2165** keypad feature phone (Spreadtrum/Unisoc **SC6531E**, 4 MB SPI NOR).
+
+> **Note:** This repository contains **only** original scripts, C tooling, udev rules, documentation, and custom artwork previews. No proprietary firmware dumps, stock vendor assets, NV/IMEI backups, or personal data are included.
+
+## Preview
+
+| Animated Boot / Shutdown | Frame Strip |
+| :---: | :---: |
+| ![NO EXCUSES Boot Animation](assets/no_excuses_anim_preview.gif) | ![NO EXCUSES Frame Strip](assets/no_excuses_frames.png) |
+
+---
+
+## Target Hardware & Firmware
+
+| Property | Value |
+| :--- | :--- |
+| **Device** | KGTEL K2165 |
+| **SoC** | Spreadtrum / Unisoc **SC6531E** (`CHIP ID = 0x65620001`, ARM9) |
+| **Flash / RAM** | 4 MB SPI NOR (`0x400000` bytes) / 4 MB RAM |
+| **Display** | `128×160` RGB565 LCD |
+| **Secure Boot** | OFF (`BSL_REP_VER: "SPRD3"`) |
+| **USB IDs** | `1782:4d00` (BootROM Download Mode), `1782:3d00` (Normal/Diag) |
+| **Boot Key** | Hold **Left Soft Key (`LSOFT`, top-left menu button)** while plugging in USB |
+| **Firmware Build** | `W218_K2165_KGTEL_EnFrArRuPePoSwAm_V02_0_20241211` |
+
+---
+
+## 4 MB SPI NOR Flash Map
+
+| Address Range | Region | Notes |
+| :--- | :--- | :--- |
+| `0x000000` – `0x0859db` | Bootloader / `ps.bin` / init | Uncompressed — **never overwrite** |
+| `0x0859dc` – `0x392b9b` | `DRPS` (`size=0x30d198`) | Contains 2 `COLB` entries (`0x392b74`) |
+| ↳ `0x0859ec` | `user` `CAPN` | `data_size=0x27bbe0`, 973 × 4 KB pages, `colb_size=0x27cb14` (VA `0x08000000`) |
+| ↳ `0x302500` | `rSso` (`rsrc.bin`) `CAPN` | `data_size=0x900cc`, 362 × 4 KB pages, `colb_size=0x90674` |
+| `0x392b9c` – `0x39ffff` | `kern` `DRPS` + slack | Kernel + ~53 KB trailing space |
+| `0x3a0000` – `0x3fffff` | EFS / NVITEMs + FAT12 | **IMEI & RF calibration live here — never overwrite** |
+
+> **Shared 4 KB Boundary Warning (`0x302000..0x302fff`):**
+> `user` ends inside sector `0x302000` and `rSso` begins at `0x302500`. Always build `user` patches on top of your latest patched `rSso` image (e.g. `flash_patched_v5.bin`) so flashing `fw+0x85000` does not revert `rSso` back to stock.
+
+---
+
+## Key Technical Findings
+
+### 1. SC6531E `CAPN` LZMA Requirements (`tools/sprd_lzma_enc.c`)
+- MOCOR uses Spreadtrum's `LZMA_SPRD_HACK` (`lzma_sprd = 1`, which skips literal-after-match context).
+- Every 4 KB page **must** be encoded with `lc=0, lp=0, pb=2` (`0x5a`) and `dictSize=0x01000000`, producing the exact 13-byte header `5a000000010010000000000000`.
+- Every `CAPN` page offset and `data_size` **must** be 4-byte aligned (ARMv5 alignment). Pad the end of `capn_data` with `0x00` to preserve the original `data_size` and `colb_size`.
+
+### 2. Boot / Shutdown Logo & Early Static Splash (`scripts/make_progress_v5.py`)
+- **Early static splash BMP** (`rsrc.bin:0x165060..0x166394`, `u32` size @ `0x16639c`):
+  Uses Spreadtrum `0x1003` **RLE16** bottom-up `128×160` RGB565 BMP (66-byte header + bitfields `00f80000 e0070000 1f000000`). Scanlines are encoded as `(raw_count: u8, run_count: u8)` pairs terminated by `(0, 0)`. Quantizing to 6 colors (`dither=NONE`) keeps RLE runs compact (3,702 bytes in a 4,916-byte slot).
+- **Power-on GIF (`Logo 0`)**: `rsrc.bin:0x011f54..0x014cce` (`u32` size @ `0x0da0`), 10-frame `128×160` GIF filling a `64×3` progress bar from 15% → 100% (`120 ms`/frame, holds `3000 ms` at 100%).
+- **Power-off GIF (`Logo 1`)**: `rsrc.bin:0x014cdc..0x015ba3` (`u32` size @ `0x0dac`), 8-frame `128×160` GIF draining 100% → 0%.
+
+### 3. Main Menu Debloating (`scripts/debloat_user.py`)
+- `menu_mainmenu_icon[]` lives at `user.bin:0x38c274..0x38c6d4` (28 × 40-byte `GUIMENU_ITEM_T` entries).
+- Removed 5 entries (28 → 23 items):
+  - `[5]` `0x4000006e` (`ICON_STK` / SIM Toolkit)
+  - `[22]` `0x40000070` (`ICON_BROWSER` / Browser)
+  - `[25]` `0x40000120` (`LINK_OPERAMINI` / Opera Mini)
+  - `[26]` `0x4000011f` (`LINK_FACEBOOK` / Facebook)
+  - `[27]` `0x40000121` (3rd web link)
+- **Both** `GUIMENU_GROUP_T` `item_count` fields pointing to `0x0838c274` must be updated from `28` → `23`:
+  - `user.bin:0x190ca4` (`style=3`)
+  - `user.bin:0x190cc0` (`group_id=3`, `style=9`)
+- If the phone's cached NV grid (`MMINV_MAINMENU_ITEM_NUM` `0x0200` / `MMINV_MAINMENU_ITEM_DATA` `0x0201`) still displays blank gaps after flashing, running **Settings → Restore Factory Settings** on the phone (safe for IMEI/RF) forces MOCOR to rebuild the 23-icon grid from `user.bin`.
+
+### 4. Non-Destructive User Lock Password Lookup
+- On stock K2165 firmware, the user lock code is stored in plain ASCII inside **NV item `0x0343`** (835) inside the `0x3a0000`–`0x3fffff` EFS region, allowing non-destructive recovery from a full 4 MB flash dump without wiping user data or risking IMEI.
+
+---
+
+## Reproducible Usage (Linux + `spd_dump`)
+
+### 1. Install USB udev Rule & Dump Stock 4 MB Backup
+```bash
+sudo cp udev/80-spd-mtk.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules && sudo udevadm trigger
+```
+
+Hold **Left Soft Key (`LSOFT`)**, plug in USB, and dump the full 4 MB flash (note: `nor_fdl1.bin` does not implement `power_off`):
+```bash
+~/spreadtrum_flash/spd_dump --wait 300 \
+  fdl ~/spreadtrum_flash/nor_fdl1.bin 0x40004000 \
+  read_flash 0x80000003 0 0x400000 flash_4mb.bin
+```
+
+### 2. Unpack Firmware & Build `sprd_lzma_enc`
+```bash
+# Unpack DRPS partitions (ps.bin, user.bin, rsrc.bin, kern.bin)
+fphelper flash_4mb.bin unpack ./unpack
+
+# Build standalone Spreadtrum LZMA encoder against bzpwork
+git clone https://github.com/ilyazx/bzpwork.git
+gcc -O2 -Wall -Ibzpwork/LZMA tools/sprd_lzma_enc.c \
+  bzpwork/LZMA/Alloc.c bzpwork/LZMA/LzFind.c bzpwork/LZMA/LzmaEnc.c \
+  -o tools/sprd_lzma_enc
+```
+
+### 3. Generate & Verify Patches
+Run `scripts/make_progress_v5.py` first (produces `flash_patched_v5.bin` + `rsso_patch_v5.bin`), then `scripts/debloat_user.py` on top of `flash_patched_v5.bin` (produces `flash_debloat_v5.bin` + `user_debloat_patch.bin`).
+
+Always verify bit-exact `CAPN` decompression before flashing:
+```bash
+fphelper flash_debloat_v5.bin drps_dec 0x859dc 0 verify_user.bin
+cmp verify_user.bin user_debloated.bin && echo 'USER_BIT_EXACT_OK'
+
+fphelper flash_debloat_v5.bin drps_dec 0x859dc 1 verify_rsrc.bin
+cmp verify_rsrc.bin rsrc_patched_v5.bin && echo 'RSSO_STILL_INTACT_OK'
+
+fphelper flash_debloat_v5.bin scan > /dev/null && echo 'SCAN_OK'
+```
+
+### 4. Surgical Flash (`spd_dump write_data`)
+Flash **only** the modified slices (never touch `0x000000`–`0x084fff` or `0x3a0000`–`0x3fffff`):
+
+```bash
+# Custom boot/shutdown logo (rSso @ 0x302000, size 0x91000)
+~/spreadtrum_flash/spd_dump --verbose 0 --wait 300 \
+  fdl ~/spreadtrum_flash/nor_fdl1.bin 0x40004000 \
+  write_data fw+0x302000 0 0x91000 rsso_patch_v5.bin
+
+# Debloated Main Menu (user @ 0x85000, size 0x27e000, includes v5 rSso boundary)
+~/spreadtrum_flash/spd_dump --verbose 0 --wait 300 \
+  fdl ~/spreadtrum_flash/nor_fdl1.bin 0x40004000 \
+  write_data fw+0x85000 0 0x27e000 user_debloat_patch.bin
+```
+
+### 5. Restore Stock Firmware (If Needed)
+Extract the original slice from your `flash_4mb.bin` backup and flash it back to `fw+0x85000` or `fw+0x302000`:
+```bash
+dd if=flash_4mb.bin of=stock_user_rsso.bin bs=4096 skip=133 count=782
+~/spreadtrum_flash/spd_dump --verbose 0 --wait 300 \
+  fdl ~/spreadtrum_flash/nor_fdl1.bin 0x40004000 \
+  write_data fw+0x85000 0 0x30e000 stock_user_rsso.bin
+```
+
+---
+
+## Hidden Dial Codes (`user.bin`)
+- `#*8378#1#` — Engineering Menu
+- `#*8378#2#` — Firmware Version
+- `#*8378#3#` / `####1111#` — Production Info
+- `#*8378#4#` — Phone Info
+- `#*8378#5#` — Chip Test
+- `*#37*#` — Hardware Tests
+
+## Credits & Upstream Tools
+- [ilyakurdyukov/spreadtrum_flash](https://github.com/ilyakurdyukov/spreadtrum_flash) (`spd_dump` & `nor_fdl1.bin`)
+- `fphelper` (Spreadtrum `DRPS`/`COLB`/`CAPN` unpacker & scanner)
+- [ilyazx/bzpwork](https://github.com/ilyazx/bzpwork) (`LZMA_SPRD_HACK` LZMA encoder sources)
