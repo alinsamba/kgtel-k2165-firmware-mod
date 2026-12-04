@@ -19,6 +19,8 @@ Custom firmware teardown, animated boot/shutdown progress-bar logo, Main Menu de
 | `binaries/stock_fw_no_nv.bin` | `0x000000`–`0x39ffff` | `3,801,088` (`0x3a0000`) | `501efacdecc4e0cfd33815e5140da9d72845e9dfdca37ba52fe5ce68bf1a15aa` | Original stock firmware (`W218_K2165_KGTEL_EnFrArRuPePoSwAm_V02_0_20241211`); **NV/IMEI (`0x3a0000`–`0x3fffff`) stripped** |
 | `binaries/rsso_patch_v5.bin` | `fw+0x302000` | `593,920` (`0x91000`) | `6002ba151a419ec279829f003bbdedb7efa51dd1bb9223bdd13632ba8a444c0d` | Patched `rSso` slice with custom `"NO EXCUSES"` static splash + boot/shutdown progress-bar GIFs |
 | `binaries/user_debloat_patch.bin` | `fw+0x85000` | `2,613,248` (`0x27e000`) | `39c2d2299f3589e4c786c032f70d09dda7ff678b50756add299def126b072df8` | Debloated `user` slice (Main Menu `28 → 23`, both `GUIMENU_GROUP_T` counts updated, v5 `rSso` boundary preserved) |
+| `binaries/fw_v17_patch.bin` | `fw+0x85000` | `3,203,072` (`0x30e000`) | `41789cfa6f92501efc2f39d480a2f4608cafbbc5a2ce5dbbbf82b298ded30953` | **Recommended single-shot v17 patch:** B&W `"NO EXCUSES"` boot/shutdown + Desert Dune wallpaper + 23-icon debloated Main Menu + 3 centered page dots + stock icons/app UI |
+| `binaries/rsso_v17.bin` | `fw+0x302000` | `593,920` (`0x91000`) | `5455dee52d250a249830b7140f035d1d3812d319f73165da2a6224f817b4ec78` | `rSso` v17 slice (B&W boot/shutdown + Desert Dune wallpaper + 3 centered page dots + stock icons/app UI; preserves `user_debloated` `0x302000..0x302500` offset tail) |
 
 ---
 
@@ -82,6 +84,11 @@ Custom firmware teardown, animated boot/shutdown progress-bar logo, Main Menu de
 ### 4. Non-Destructive User Lock Password Lookup
 - On stock K2165 firmware, the user lock code is stored in plain ASCII inside **NV item `0x0343`** (835) inside the `0x3a0000`–`0x3fffff` EFS region, allowing non-destructive recovery from a full 4 MB flash dump without wiping user data or risking IMEI.
 
+### 5. Home Screen Wallpapers & 3-Page Centered Menu Dots (`scripts/make_v16.py`, `scripts/make_v17.py`)
+- **Home Screen Wallpapers (`scripts/make_v16.py`)**: Real `128×160` GIF89a wallpaper slots live at `rsrc.bin:0x15fcb4` (max `10,704` B, `u32` size `len+12` @ `0x15fc90`) and `0x162690` (max `10,512` B, `u32` size `len+12` @ `0x15fc9c`).
+- **3-Page Centered Menu Dots (`scripts/make_v17.py`)**: The Main Menu page indicator uses `48×5` `ABMR` RLE + 3-bit packed-index bitmaps at `rsrc.bin:0x01ac34`, `0x01acac`, `0x01ad28` (and `0x01ada4` for page 4). Removing the 4th dot and centering 3 dots at `x=7, 22, 37` matches the 23-icon 3-page grid.
+- **Shared `0x302000..0x302500` Boundary**: `user`'s `CAPN` offset table ends at `0x302500`, so any `rSso`-only slice flashed at `fw+0x302000` must preserve the active `user` partition's `0x302000..0x302500` tail — or flash the combined `binaries/fw_v17_patch.bin` at `fw+0x85000`.
+
 ---
 
 ## Reproducible Usage (Linux + `spd_dump`)
@@ -129,6 +136,11 @@ fphelper flash_debloat_v5.bin scan > /dev/null && echo 'SCAN_OK'
 Flash **only** the modified slices (never touch `0x000000`–`0x084fff` or `0x3a0000`–`0x3fffff`):
 
 ```bash
+# Recommended: single-shot v17 combined patch (user_debloated + rSso_v17 @ 0x85000, size 0x30e000)
+~/spreadtrum_flash/spd_dump --verbose 0 --wait 300 \
+  fdl ~/spreadtrum_flash/nor_fdl1.bin 0x40004000 \
+  write_data fw+0x85000 0 0x30e000 binaries/fw_v17_patch.bin
+
 # Custom boot/shutdown logo (rSso @ 0x302000, size 0x91000)
 ~/spreadtrum_flash/spd_dump --verbose 0 --wait 300 \
   fdl ~/spreadtrum_flash/nor_fdl1.bin 0x40004000 \
