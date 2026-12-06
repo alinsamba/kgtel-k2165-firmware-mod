@@ -6,9 +6,9 @@ Custom firmware teardown, animated boot/shutdown progress-bar logo, Main Menu de
 
 ## Preview
 
-| Animated Boot / Shutdown | Frame Strip |
-| :---: | :---: |
-| ![NO EXCUSES Boot Animation](assets/no_excuses_anim_preview.gif) | ![NO EXCUSES Frame Strip](assets/no_excuses_frames.png) |
+| Animated Boot / Shutdown | Frame Strip | Charging Animation | Charge Complete |
+| :---: | :---: | :---: | :---: |
+| ![NO EXCUSES Boot Animation](assets/no_excuses_anim_preview.gif) | ![NO EXCUSES Frame Strip](assets/no_excuses_frames.png) | ![Minimalist B&W Charging Animation](assets/charging_preview.gif) | ![Minimalist B&W Charge Complete](assets/charge_complete.png) |
 
 ---
 
@@ -19,8 +19,10 @@ Custom firmware teardown, animated boot/shutdown progress-bar logo, Main Menu de
 | `binaries/stock_fw_no_nv.bin` | `0x000000`–`0x39ffff` | `3,801,088` (`0x3a0000`) | `501efacdecc4e0cfd33815e5140da9d72845e9dfdca37ba52fe5ce68bf1a15aa` | Original stock firmware (`W218_K2165_KGTEL_EnFrArRuPePoSwAm_V02_0_20241211`); **NV/IMEI (`0x3a0000`–`0x3fffff`) stripped** |
 | `binaries/rsso_patch_v5.bin` | `fw+0x302000` | `593,920` (`0x91000`) | `6002ba151a419ec279829f003bbdedb7efa51dd1bb9223bdd13632ba8a444c0d` | Patched `rSso` slice with custom `"NO EXCUSES"` static splash + boot/shutdown progress-bar GIFs |
 | `binaries/user_debloat_patch.bin` | `fw+0x85000` | `2,613,248` (`0x27e000`) | `39c2d2299f3589e4c786c032f70d09dda7ff678b50756add299def126b072df8` | Debloated `user` slice (Main Menu `28 → 23`, both `GUIMENU_GROUP_T` counts updated, v5 `rSso` boundary preserved) |
-| `binaries/fw_v17_patch.bin` | `fw+0x85000` | `3,203,072` (`0x30e000`) | `41789cfa6f92501efc2f39d480a2f4608cafbbc5a2ce5dbbbf82b298ded30953` | **Recommended single-shot v17 patch:** B&W `"NO EXCUSES"` boot/shutdown + Desert Dune wallpaper + 23-icon debloated Main Menu + 3 centered page dots + stock icons/app UI |
-| `binaries/rsso_v17.bin` | `fw+0x302000` | `593,920` (`0x91000`) | `5455dee52d250a249830b7140f035d1d3812d319f73165da2a6224f817b4ec78` | `rSso` v17 slice (B&W boot/shutdown + Desert Dune wallpaper + 3 centered page dots + stock icons/app UI; preserves `user_debloated` `0x302000..0x302500` offset tail) |
+| `binaries/fw_v17_patch.bin` | `fw+0x85000` | `3,203,072` (`0x30e000`) | `41789cfa6f92501efc2f39d480a2f4608cafbbc5a2ce5dbbbf82b298ded30953` | v17 combined patch: B&W `"NO EXCUSES"` boot/shutdown + Desert Dune wallpaper + 23-icon debloated Main Menu + 3 centered page dots + stock icons/app UI |
+| `binaries/rsso_v17.bin` | `fw+0x302000` | `593,920` (`0x91000`) | `5455dee52d250a249830b7140f035d1d3812d319f73165da2a6224f817b4ec78` | `rSso` v17 slice (preserves `user_debloated` `0x302000..0x302500` offset tail) |
+| `binaries/fw_v19_patch.bin` | `fw+0x85000` | `3,203,072` (`0x30e000`) | `9b5c3c725e2134308b78227451915a00807332c1f75ea72a432a93bc833d53bf` | **Recommended single-shot v19 patch:** All v17 features + custom minimalist B&W power-off charging animation (`Logo 1`) + matching Charge Complete screen |
+| `binaries/rsso_v19.bin` | `fw+0x302000` | `593,920` (`0x91000`) | `7677f289c829ac1b146423f3a8125640b0fbff2ec91a21b9c15199fcd419ae9a` | `rSso` v19 slice (custom charging animation + Charge Complete screen + v17 features; preserves `user_debloated` `0x302000..0x302500` offset tail) |
 
 ---
 
@@ -87,7 +89,13 @@ Custom firmware teardown, animated boot/shutdown progress-bar logo, Main Menu de
 ### 5. Home Screen Wallpapers & 3-Page Centered Menu Dots (`scripts/make_v16.py`, `scripts/make_v17.py`)
 - **Home Screen Wallpapers (`scripts/make_v16.py`)**: Real `128×160` GIF89a wallpaper slots live at `rsrc.bin:0x15fcb4` (max `10,704` B, `u32` size `len+12` @ `0x15fc90`) and `0x162690` (max `10,512` B, `u32` size `len+12` @ `0x15fc9c`).
 - **3-Page Centered Menu Dots (`scripts/make_v17.py`)**: The Main Menu page indicator uses `48×5` `ABMR` RLE + 3-bit packed-index bitmaps at `rsrc.bin:0x01ac34`, `0x01acac`, `0x01ad28` (and `0x01ada4` for page 4). Removing the 4th dot and centering 3 dots at `x=7, 22, 37` matches the 23-icon 3-page grid.
-- **Shared `0x302000..0x302500` Boundary**: `user`'s `CAPN` offset table ends at `0x302500`, so any `rSso`-only slice flashed at `fw+0x302000` must preserve the active `user` partition's `0x302000..0x302500` tail — or flash the combined `binaries/fw_v17_patch.bin` at `fw+0x85000`.
+- **Shared `0x302000..0x302500` Boundary**: `user`'s `CAPN` offset table ends at `0x302500`, so any `rSso`-only slice flashed at `fw+0x302000` must preserve the active `user` partition's `0x302000..0x302500` tail — or flash the combined `binaries/fw_v19_patch.bin` at `fw+0x85000`.
+
+### 6. Power-Off Charging Animation & Charge Complete Screen (`scripts/make_v18.py`, `scripts/make_v19.py`)
+- **Boot vs. Shutdown vs. Power-Off Charging (`user.bin`)**:
+  - **Power-On (`0x01a256` → `0x01a178(1)`)** and **Power-Off (`0x01a594` → `0x01a178(0)`)** both load `Logo 0` (`0x400000d3`, `rsrc.bin:0x011f54`).
+  - **Power-Off Charging (`0x019606` → `0x019678`)** loads `Logo 1` (`0x400000d4`, `rsrc.bin:0x014cdc`, `3,783` B max). Replacing `Logo 1` with a custom `128×160` GIF89a (`assets/charging_preview.gif`, `2,525` B) gives charging its own animation without any `user.bin` code hooks.
+- **Charge Complete Screen (`0x0198ca`)**: Displays the static `128×160` `ABMR` image `0x400000d5` (`rsrc.bin:0x015ba4`, `2,420` B slot) with the stock `"Charging complete"` / `"Battery full"` text (`0x4000054e`) drawn on top. Encoded as a 3-bit (`nc=8, fl=1`) `ABMR` (`1,618` B).
 
 ---
 
@@ -136,10 +144,10 @@ fphelper flash_debloat_v5.bin scan > /dev/null && echo 'SCAN_OK'
 Flash **only** the modified slices (never touch `0x000000`–`0x084fff` or `0x3a0000`–`0x3fffff`):
 
 ```bash
-# Recommended: single-shot v17 combined patch (user_debloated + rSso_v17 @ 0x85000, size 0x30e000)
+# Recommended: single-shot v19 combined patch (user_debloated + rSso_v19 @ 0x85000, size 0x30e000)
 ~/spreadtrum_flash/spd_dump --verbose 0 --wait 300 \
   fdl ~/spreadtrum_flash/nor_fdl1.bin 0x40004000 \
-  write_data fw+0x85000 0 0x30e000 binaries/fw_v17_patch.bin
+  write_data fw+0x85000 0 0x30e000 binaries/fw_v19_patch.bin
 
 # Custom boot/shutdown logo (rSso @ 0x302000, size 0x91000)
 ~/spreadtrum_flash/spd_dump --verbose 0 --wait 300 \
