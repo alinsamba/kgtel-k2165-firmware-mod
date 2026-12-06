@@ -21,8 +21,9 @@ Custom firmware teardown, animated boot/shutdown progress-bar logo, Main Menu de
 | `binaries/user_debloat_patch.bin` | `fw+0x85000` | `2,613,248` (`0x27e000`) | `39c2d2299f3589e4c786c032f70d09dda7ff678b50756add299def126b072df8` | Debloated `user` slice (Main Menu `28 → 23`, both `GUIMENU_GROUP_T` counts updated, v5 `rSso` boundary preserved) |
 | `binaries/fw_v17_patch.bin` | `fw+0x85000` | `3,203,072` (`0x30e000`) | `41789cfa6f92501efc2f39d480a2f4608cafbbc5a2ce5dbbbf82b298ded30953` | v17 combined patch: B&W `"NO EXCUSES"` boot/shutdown + Desert Dune wallpaper + 23-icon debloated Main Menu + 3 centered page dots + stock icons/app UI |
 | `binaries/rsso_v17.bin` | `fw+0x302000` | `593,920` (`0x91000`) | `5455dee52d250a249830b7140f035d1d3812d319f73165da2a6224f817b4ec78` | `rSso` v17 slice (preserves `user_debloated` `0x302000..0x302500` offset tail) |
-| `binaries/fw_v19_patch.bin` | `fw+0x85000` | `3,203,072` (`0x30e000`) | `9b5c3c725e2134308b78227451915a00807332c1f75ea72a432a93bc833d53bf` | **Recommended single-shot v19 patch:** All v17 features + custom minimalist B&W power-off charging animation (`Logo 1`) + matching Charge Complete screen |
+| `binaries/fw_v19_patch.bin` | `fw+0x85000` | `3,203,072` (`0x30e000`) | `9b5c3c725e2134308b78227451915a00807332c1f75ea72a432a93bc833d53bf` | v19 combined patch: All v17 features + custom minimalist B&W power-off charging animation (`Logo 1`) + matching Charge Complete screen |
 | `binaries/rsso_v19.bin` | `fw+0x302000` | `593,920` (`0x91000`) | `7677f289c829ac1b146423f3a8125640b0fbff2ec91a21b9c15199fcd419ae9a` | `rSso` v19 slice (custom charging animation + Charge Complete screen + v17 features; preserves `user_debloated` `0x302000..0x302500` offset tail) |
+| `binaries/fw_v21_patch.bin` | `fw+0x85000` | `3,203,072` (`0x30e000`) | `25de5faff976878d280ab2d369eb6a84bdb18e2304ae5111d6de8f7bef70b8db` | **Recommended single-shot v21 patch:** All v19 features + Centered Side-by-Side Home Screen Clock (`C1`), vertical divider, stacked Weekday/Date, shifted SIM 1/2 (`y=82, 99`), and hidden bulky 12h AM/PM |
 
 ---
 
@@ -97,6 +98,11 @@ Custom firmware teardown, animated boot/shutdown progress-bar logo, Main Menu de
   - **Power-Off Charging (`0x019606` → `0x019678`)** loads `Logo 1` (`0x400000d4`, `rsrc.bin:0x014cdc`, `3,783` B max). Replacing `Logo 1` with a custom `128×160` GIF89a (`assets/charging_preview.gif`, `2,525` B) gives charging its own animation without any `user.bin` code hooks.
 - **Charge Complete Screen (`0x0198ca`)**: Displays the static `128×160` `ABMR` image `0x400000d5` (`rsrc.bin:0x015ba4`, `2,420` B slot) with the stock `"Charging complete"` / `"Battery full"` text (`0x4000054e`) drawn on top. Encoded as a 3-bit (`nc=8, fl=1`) `ABMR` (`1,618` B).
 
+### 7. Centered Side-by-Side Home Screen Clock (`scripts/make_v20.py`, `scripts/make_v21.py`)
+- **`OutputIdleTime` (`user.bin:0x0a6c5a..0x0a6e22`)**: Draws `18×26` clock digit sprites (`0x40000049..0x40000052`) stacked vertically on the left (`H1`/`H2` at `x=20, 39, y=22`; `M1`/`M2` at `x=20, 39, y=50`), hides the oversized `29×26` 12-hour `AM`/`PM` sprite (`0x0a6e00`), and draws the repurposed colon sprite (`0x40000053`, replaced with a `1×11` `ABMR` silver-white bar at `rsrc.bin:0x007648`) 5 times at `x=64, y=22..76` as a crisp centered vertical divider.
+- **`OutputIdleDate` (`user.bin:0x0a75dc..0x0a76e4`)**: Replaced single-line `"DD-MM-YYYY Sun"` with two left-aligned `GUISTR_DrawTextToLCDSingleLine` (`0x297eb6`) calls to the right of the divider: Weekday (`Sun`) at `(71, 32)` and compact Date (`06-12`, `wstr_len=5`) at `(71, 52)`.
+- **`OutputIdleNetworkName` (`user.bin:0x0a6e22..0x0a7140`)**: Shifted hardcoded SIM 1 (`0x0a7058`: `y=75 → 82`) and SIM 2 (`0x0a7088`: `y=94 → 99`) baselines cleanly below the stacked clock (`y=22..76`) and above the FM/Audio status row.
+
 ---
 
 ## Reproducible Usage (Linux + `spd_dump`)
@@ -144,10 +150,10 @@ fphelper flash_debloat_v5.bin scan > /dev/null && echo 'SCAN_OK'
 Flash **only** the modified slices (never touch `0x000000`–`0x084fff` or `0x3a0000`–`0x3fffff`):
 
 ```bash
-# Recommended: single-shot v19 combined patch (user_debloated + rSso_v19 @ 0x85000, size 0x30e000)
+# Recommended: single-shot v21 combined patch (C1 Home Screen Clock + v19 features @ 0x85000, size 0x30e000)
 ~/spreadtrum_flash/spd_dump --verbose 0 --wait 300 \
   fdl ~/spreadtrum_flash/nor_fdl1.bin 0x40004000 \
-  write_data fw+0x85000 0 0x30e000 binaries/fw_v19_patch.bin
+  write_data fw+0x85000 0 0x30e000 binaries/fw_v21_patch.bin
 
 # Custom boot/shutdown logo (rSso @ 0x302000, size 0x91000)
 ~/spreadtrum_flash/spd_dump --verbose 0 --wait 300 \
